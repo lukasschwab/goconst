@@ -100,6 +100,37 @@ func NewWithIgnorePatterns(
 // RunWithConfig is a convenience function that runs the analysis with a Config object
 // directly supporting multiple ignore patterns.
 func RunWithConfig(files []*ast.File, fset *token.FileSet, typeInfo *types.Info, cfg *Config) ([]Issue, error) {
+	issues := make([]Issue, 0, min(len(files)*5, 1000))
+	analyze(files, fset, typeInfo, cfg, true, func(f Finding) {
+		issues = append(issues, Issue{
+			Pos: fset.Position(f.Pos), DuplicatePos: fset.Position(f.DuplicatePos),
+			Str: f.Str, OccurrencesCount: f.OccurrencesCount,
+			MatchingConst: f.MatchingConst, DuplicateConst: f.DuplicateConst,
+		})
+	})
+	return issues, nil
+}
+
+// Finding is an Issue with positions in the caller's file set. DuplicatePos
+// is token.NoPos unless DuplicateConst names an earlier declaration.
+type Finding struct {
+	Pos              token.Pos
+	OccurrencesCount int
+	Str              string
+	MatchingConst    string
+	DuplicateConst   string
+	DuplicatePos     token.Pos
+}
+
+// Analyze calls report sequentially for each finding. Unlike Run, it groups
+// occurrences by input file, even when //line maps multiple files to one name.
+// Callers can resolve positions with fset.Position or pass them to go/analysis.
+func Analyze(files []*ast.File, fset *token.FileSet, typeInfo *types.Info, cfg *Config, report func(Finding)) {
+	analyze(files, fset, typeInfo, cfg, false, report)
+}
+
+// Preserve Run's historical grouping by adjusted filename for legacy callers.
+func analyze(files []*ast.File, fset *token.FileSet, typeInfo *types.Info, cfg *Config, adjusted bool, report func(Finding)) {
 	p := NewWithIgnorePatterns(
 		"",
 		"",
@@ -124,15 +155,6 @@ func RunWithConfig(files []*ast.File, fset *token.FileSet, typeInfo *types.Info,
 		p.SetIgnoreMapKeys(true)
 	}
 
-	// Pre-allocate slice based on estimated result size
-	expectedIssues := len(files) * 5 // Assuming average of 5 issues per file
-	if expectedIssues > 1000 {
-		expectedIssues = 1000 // Cap at reasonable maximum
-	}
-
-	// Allocate a new buffer
-	issueBuffer := make([]Issue, 0, expectedIssues)
-
 	// Process files concurrently
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, p.maxConcurrency)
@@ -143,7 +165,7 @@ func RunWithConfig(files []*ast.File, fset *token.FileSet, typeInfo *types.Info,
 	// Filter test files first if needed
 	for _, f := range files {
 		if p.ignoreTests {
-			if filename := fset.Position(f.Pos()).Filename; strings.HasSuffix(filename, "_test.go") {
+			if filename := fset.PositionFor(f.Pos(), adjusted).Filename; strings.HasSuffix(filename, "_test.go") {
 				continue
 			}
 		}
@@ -168,6 +190,7 @@ func RunWithConfig(files []*ast.File, fset *token.FileSet, typeInfo *types.Info,
 
 			ast.Walk(&treeVisitor{
 				fileSet:     fset,
+				unadjusted:  !adjusted,
 				packageName: InternString(pkgName),
 				p:           p,
 				ignoreRegex: p.ignoreStringsRegex,
@@ -270,8 +293,8 @@ func RunWithConfig(files []*ast.File, fset *token.FileSet, typeInfo *types.Info,
 				matchingConst = anyMatchingConst
 			}
 
-			issueBuffer = append(issueBuffer, Issue{
-				Pos:              pos.Position,
+			report(Finding{
+				Pos:              pos.tokenPos,
 				OccurrencesCount: scopeCount,
 				Str:              str,
 				MatchingConst:    matchingConst,
@@ -306,11 +329,11 @@ func RunWithConfig(files []*ast.File, fset *token.FileSet, typeInfo *types.Info,
 			for _, scopeConsts := range [][]ConstType{nonTestConsts, testConsts} {
 				sortConstants(scopeConsts)
 				for i := 1; i < len(scopeConsts); i++ {
-					issueBuffer = append(issueBuffer, Issue{
-						Pos:            scopeConsts[i].Position,
+					report(Finding{
+						Pos:            scopeConsts[i].tokenPos,
 						Str:            group.displayValue,
 						DuplicateConst: scopeConsts[0].Name,
-						DuplicatePos:   scopeConsts[0].Position,
+						DuplicatePos:   scopeConsts[0].tokenPos,
 					})
 				}
 			}
@@ -318,9 +341,6 @@ func RunWithConfig(files []*ast.File, fset *token.FileSet, typeInfo *types.Info,
 
 		p.constMutex.RUnlock()
 	}
-
-	// Don't return the buffer to pool as the caller now owns it
-	return issueBuffer, nil
 }
 
 // Run analyzes the provided AST files for duplicated strings or numbers

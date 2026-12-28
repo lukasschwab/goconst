@@ -14,6 +14,7 @@ import (
 // treeVisitor is used to walk the AST and find strings that could be constants.
 type treeVisitor struct {
 	fileSet     *token.FileSet
+	unadjusted  bool
 	typeInfo    *types.Info
 	packageName string
 	p           *Parser
@@ -320,7 +321,8 @@ func (v *treeVisitor) addString(str string, pos token.Pos, typ Type) {
 
 	v.p.strs[internedStr] = append(v.p.strs[internedStr], ExtendedPos{
 		packageName: InternString(v.packageName),
-		Position:    v.fileSet.Position(pos),
+		Position:    v.fileSet.PositionFor(pos, !v.unadjusted),
+		tokenPos:    pos,
 	})
 }
 
@@ -377,7 +379,8 @@ func (v *treeVisitor) addConst(name string, val string, pos token.Pos, valueKey 
 			Name:        internedName,
 			packageName: internedPkg,
 			valueKey:    internedKey,
-			Position:    v.fileSet.Position(pos),
+			Position:    v.fileSet.PositionFor(pos, !v.unadjusted),
+			tokenPos:    pos,
 		})
 	}
 }

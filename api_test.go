@@ -10,6 +10,29 @@ import (
 	"testing"
 )
 
+func TestRunPreservesAdjustedGrouping(t *testing.T) {
+	t.Parallel()
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, name := range []string{"a.go", "b.go"} {
+		f, err := parser.ParseFile(fset, name, `package p
+//line source.go:50
+func _() string { return "same" }
+`, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
+	issues, err := Run(files, fset, nil, &Config{MinOccurrences: 2, MinStringLength: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issues) != 1 || issues[0].Pos.Filename != "source.go" || issues[0].Pos.Line != 50 || issues[0].OccurrencesCount != 2 {
+		t.Fatalf("want one issue at source.go:50 with two occurrences, got %+v", issues)
+	}
+}
+
 func TestRun(t *testing.T) {
 	tests := []struct {
 		name           string
