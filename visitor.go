@@ -321,6 +321,7 @@ func (v *treeVisitor) addString(str string, pos token.Pos, typ Type) {
 	v.p.strs[internedStr] = append(v.p.strs[internedStr], ExtendedPos{
 		packageName: InternString(v.packageName),
 		Position:    v.fileSet.Position(pos),
+		tokenPos:    pos,
 	})
 }
 
@@ -378,6 +379,7 @@ func (v *treeVisitor) addConst(name string, val string, pos token.Pos, valueKey 
 			packageName: internedPkg,
 			valueKey:    internedKey,
 			Position:    v.fileSet.Position(pos),
+			tokenPos:    pos,
 		})
 	}
 }

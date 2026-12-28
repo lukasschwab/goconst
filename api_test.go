@@ -1555,6 +1555,36 @@ func f() {
 	}
 }
 
+func TestRunTokenPos(t *testing.T) {
+	t.Parallel()
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "generated.go", `package example
+//line source.go:100
+func first() string { return "repeated" }
+func second() string { return "repeated" }
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issues, err := Run([]*ast.File{f}, fset, nil, &Config{MinOccurrences: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issues) != 1 {
+		t.Fatalf("got %d issues, want 1", len(issues))
+	}
+	issue := issues[0]
+	if issue.Pos.Filename != "source.go" || issue.Pos.Line != 100 {
+		t.Errorf("Pos = %v, want source.go:100", issue.Pos)
+	}
+	if got := fset.PositionFor(issue.TokenPos, false); got.Filename != "generated.go" || got.Line != 3 || got.Column != 30 {
+		t.Errorf("unadjusted position = %v, want generated.go:3:30", got)
+	}
+	if issue.DuplicateTokenPos != token.NoPos {
+		t.Errorf("DuplicateTokenPos = %v, want token.NoPos", issue.DuplicateTokenPos)
+	}
+}
+
 func TestRunWithConfig_DuplicateConsts(t *testing.T) {
 	code := `package example
 const ConstA = "shared_value"
@@ -1586,6 +1616,12 @@ const ConstB = "shared_value"
 	}
 	if issue.DuplicatePos.Filename == "" {
 		t.Error("Issue.DuplicatePos.Filename is empty")
+	}
+	if got := fset.Position(issue.TokenPos); got != issue.Pos {
+		t.Errorf("position of duplicate = %v, want %v", got, issue.Pos)
+	}
+	if got := fset.Position(issue.DuplicateTokenPos); got != issue.DuplicatePos {
+		t.Errorf("position of original = %v, want %v", got, issue.DuplicatePos)
 	}
 	if issue.Str != "shared_value" {
 		t.Errorf("Issue.Str = %v, want shared_value", issue.Str)

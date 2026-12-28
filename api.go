@@ -21,6 +21,13 @@ type Issue struct {
 	MatchingConst    string
 	DuplicateConst   string
 	DuplicatePos     token.Position
+
+	// TokenPos is the position of the finding in the caller's file set.
+	// Unlike Pos, it can be used directly with go/analysis.
+	TokenPos token.Pos
+	// DuplicateTokenPos corresponds to DuplicatePos, or token.NoPos
+	// if the finding is not a duplicate constant.
+	DuplicateTokenPos token.Pos
 }
 
 // Config contains all configuration options for the goconst analyzer.
@@ -272,6 +279,7 @@ func RunWithConfig(files []*ast.File, fset *token.FileSet, typeInfo *types.Info,
 
 			issueBuffer = append(issueBuffer, Issue{
 				Pos:              pos.Position,
+				TokenPos:         pos.tokenPos,
 				OccurrencesCount: scopeCount,
 				Str:              str,
 				MatchingConst:    matchingConst,
@@ -307,10 +315,12 @@ func RunWithConfig(files []*ast.File, fset *token.FileSet, typeInfo *types.Info,
 				sortConstants(scopeConsts)
 				for i := 1; i < len(scopeConsts); i++ {
 					issueBuffer = append(issueBuffer, Issue{
-						Pos:            scopeConsts[i].Position,
-						Str:            group.displayValue,
-						DuplicateConst: scopeConsts[0].Name,
-						DuplicatePos:   scopeConsts[0].Position,
+						Pos:               scopeConsts[i].Position,
+						TokenPos:          scopeConsts[i].tokenPos,
+						Str:               group.displayValue,
+						DuplicateConst:    scopeConsts[0].Name,
+						DuplicatePos:      scopeConsts[0].Position,
+						DuplicateTokenPos: scopeConsts[0].tokenPos,
 					})
 				}
 			}

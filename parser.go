@@ -881,6 +881,7 @@ type Constants map[string][]ConstType
 type ConstType struct {
 	// Using embedded Position to save memory vs. a separate field
 	token.Position
+	tokenPos token.Pos
 	// Interned strings to reduce memory usage
 	Name        string
 	packageName string
@@ -898,6 +899,7 @@ func (c ConstType) ValueKey() string {
 type ExtendedPos struct {
 	// Using embedded Position to save memory vs. a separate field
 	token.Position
+	tokenPos token.Pos
 	// Interned package name to reduce memory usage when many positions
 	// reference the same package
 	packageName string
