@@ -24,6 +24,22 @@ A few things to keep in mind:
     $ go install github.com/jgautheron/goconst/cmd/goconst@latest
     $ goconst ./...
 
+### Using go/analysis
+
+Import `github.com/jgautheron/goconst/analyzer` to use goconst with a
+`go/analysis` driver. For example, in a `multichecker`:
+
+```go
+multichecker.Main(analyzer.New(goconst.Config{
+    MinStringLength: 3,
+    MinOccurrences:  2,
+    IgnoreTests:     true,
+}))
+```
+
+The adapter accepts the same configuration as `goconst.Run`. It does not
+apply CLI defaults.
+
 ### Usage
 
 ```
